@@ -24,6 +24,10 @@ jobs:
           version: '6.12.*'
           arch: win64_msvc2022_64
           cache: true
+          # aqtinstall 3.3.0 (the latest on PyPI) can't find Qt 6.11+ for Windows: Qt moved each arch into its own
+          # repo folder (qt6_6121/qt6_6121_msvc2022_64). Fixed on aqtinstall master (PR #1048), not yet released.
+          # ponytail: pinned master commit; drop this line once aqtinstall > 3.3.0 is on PyPI.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
 
       - name: libmpv
         run: |
