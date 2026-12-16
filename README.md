@@ -1,0 +1,3 @@
+# FreeHub for Windows
+
+FreeHub for Windows is a desktop app for Windows 10 (1809 or later) and Windows 11, x64. It plays streams from Stremio-compatible add-ons. Like the macOS app, it browses add-on catalogs, shows title details, keeps a My List and a watch history, and plays both direct HTTP streams and torrents. It streams torrents itself with libtorrent, through a local loopback server, into an embedded mpv player. It is an independent sibling of FreeHub-macOS: it does the same things and uses the same add-on protocol and the same libtorrent patch, but it has its own C++/Qt codebase, build and releases, and shares no code or data with the macOS app. The plan is in `plan.md` and the stack decisions are in `decision.md`.

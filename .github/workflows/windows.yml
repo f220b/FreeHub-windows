@@ -1,0 +1,69 @@
+name: windows
+
+on:
+  push:   # every branch, so a milestone branch is built before it is merged
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Pinned libmpv build; bump both lines together. SHA-256 is GitHub's digest for this asset.
+  MPV_URL: https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z
+  MPV_SHA256: 9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ilammy/msvc-dev-cmd@v1   # dumpbin and lib, for the mpv import library
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.*'
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: libmpv
+        run: |
+          Invoke-WebRequest $env:MPV_URL -OutFile mpv.7z
+          if ((Get-FileHash mpv.7z -Algorithm SHA256).Hash -ne $env:MPV_SHA256) { throw "mpv archive SHA-256 mismatch" }
+          7z x mpv.7z -odeps/mpv -y | Out-Null
+          # The archive has only MinGW's libmpv.dll.a; MSVC needs a .lib, made from the DLL's export table.
+          $names = dumpbin /exports deps/mpv/libmpv-2.dll |
+            Select-String '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+(\S+)$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value }
+          if ($names.Count -lt 20) { throw "only $($names.Count) exports found in libmpv-2.dll" }
+          (@('EXPORTS') + $names) | Set-Content deps/mpv/mpv.def
+          lib /nologo /def:deps/mpv/mpv.def /machine:x64 /out:deps/mpv/mpv.lib
+
+      - uses: actions/cache@v6   # vcpkg's built Boost/libtorrent; the first run builds them from source
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}
+
+      - name: Build
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Force dist/FreeHub | Out-Null
+          Copy-Item build/Release/FreeHub.exe, deps/mpv/libmpv-2.dll dist/FreeHub/
+          windeployqt --release --qmldir qml dist/FreeHub/FreeHub.exe
+          "{0:N0} MB unpacked" -f ((Get-ChildItem dist/FreeHub -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FreeHub-win64
+          path: dist/FreeHub

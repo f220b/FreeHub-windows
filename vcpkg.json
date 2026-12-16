@@ -1,0 +1,10 @@
+{
+  "name": "freehub",
+  "version-string": "0.1.0",
+  "dependencies": [
+    {
+      "name": "libtorrent",
+      "default-features": false
+    }
+  ]
+}
